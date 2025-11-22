@@ -4,7 +4,8 @@ import { HydrationDriver } from "../hydration/hydration-components";
 export type FetchMode = "polling" | "streaming";
 
 export class FetchModeController {
-    private mode: FetchMode = "polling";
+    constructor(private mode: FetchMode) { }
+
     private listener?: (mode: FetchMode) => void;
 
     setServerMode(mode: FetchMode) {
