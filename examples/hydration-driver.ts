@@ -10,8 +10,8 @@ class DemoDataSource implements DataSource {
     async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<"success"> {
         this.version += 1;
         const snapshot: Snapshot = {
-            features: { featureA: this.version % 2 === 0 },
-            segments: { segmentX: [`user${this.version}`] },
+            features: [{ featureA: this.version % 2 === 0 }],
+            segments: [{ segmentX: [`user${this.version}`] }],
             version: this.version,
         };
         await push(snapshot);

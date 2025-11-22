@@ -33,9 +33,19 @@ export interface HydrationDriver {
     stop(): Promise<void>;
 }
 
+export interface Feature {
+    name: string;
+    enabled: boolean
+}
+
+export interface Segment {
+    id: string;
+    constraints: any
+}
+
 export type Snapshot = {
-    features: Record<string, any>;
-    segments: Record<string, any>;
+    features: Feature[];
+    segments: Segment[];
     version: number;
 }
 

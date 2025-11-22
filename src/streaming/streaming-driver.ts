@@ -1,4 +1,4 @@
-import { DataSink, DataSource, HydrationDriver, Snapshot } from "../hydration/hydration-components";
+import { DataSink, DataSource, Feature, HydrationDriver, Segment, Snapshot } from "../hydration/hydration-components";
 
 export class StreamingDriver implements HydrationDriver {
     private unsubscribe?: () => void;
@@ -51,9 +51,9 @@ export class StreamingDriver implements HydrationDriver {
 }
 
 export type Delta =
-    | { type: "feature-upsert"; feature: any }
+    | { type: "feature-upsert"; feature: Feature }
     | { type: "feature-delete"; featureName: string }
-    | { type: "segment-upsert"; segment: any }
+    | { type: "segment-upsert"; segment: Segment }
     | { type: "segment-delete"; segmentId: string };
 
 export interface DeltaEventStream {
@@ -89,12 +89,9 @@ export class DeltaReducingSink {
                 break;
             }
             case "feature-delete": {
-                const { [delta.featureName]: _, ...rest } = this.current.features;
-                this.current = {
-                    ...this.current,
-                    features: rest,
-                };
+                this.current.features.filter(f => f.name !== delta.featureName);
                 break;
+
             }
             case "segment-upsert": {
                 const s = delta.segment;
@@ -108,11 +105,7 @@ export class DeltaReducingSink {
                 break;
             }
             case "segment-delete": {
-                const { [delta.segmentId]: __, ...restSeg } = this.current.segments;
-                this.current = {
-                    ...this.current,
-                    segments: restSeg,
-                };
+                this.current.segments = this.current.segments.filter(s => s.id !== delta.segmentId);
                 break;
             }
         }
