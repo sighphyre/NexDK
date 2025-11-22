@@ -48,6 +48,8 @@ async function main() {
     await choiceDriver.start();
 
     process.stdout.write('\x1Bc');
+
+    //this isn't actually implemented in Unleash yet so we'll drive it forward ourselves
     setTimeout(() => {
         modeController.setServerMode("polling");
     }, 10000);
