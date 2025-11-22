@@ -1,5 +1,6 @@
 import { EventEmitter } from "events";
-import { DataSink, DataSource, Delta, DeltaEventStream, DeltaReducingSink, Snapshot, StreamingDriver } from "../src/data/source";
+import { DataSink, DataSource, Snapshot } from "../src/hydration/hydration-components";
+import { Delta, DeltaEventStream, StreamingDriver } from "../src";
 
 class InMemoryDeltaStream implements DeltaEventStream {
     private emitter = new EventEmitter();

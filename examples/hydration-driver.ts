@@ -1,11 +1,8 @@
 import {
-    DataSink,
-    DataSource,
-    PollingDriver,
     PollingRefreshPolicy,
-    RefreshResult,
-    Snapshot,
+    PollingDriver,
 } from "../src";
+import { DataSink, DataSource, Snapshot } from "../src/hydration/hydration-components";
 
 class DemoDataSource implements DataSource {
     private version = 0;
