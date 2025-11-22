@@ -7,7 +7,7 @@ async function main() {
         "*:development.0e244a346fec7bca236182d59ffa232baa16c14c68acb2ec21b2c1d3"
     );
 
-    const loadingDataSource = new SequentialDataSource(
+    const startupDataSource = new SequentialDataSource(
         filePersistence,
         apiDataSource
     );
@@ -16,7 +16,7 @@ async function main() {
     const dataSink = new FanOutDataSink(engine, filePersistence);
 
     const driver = new PollingDriver(
-        loadingDataSource,
+        startupDataSource,
         dataSink,
         new PollingRefreshPolicy(500),
     );
