@@ -26,6 +26,7 @@ class FeatureSet {
 export class Engine implements DataSink {
     private featureSet: FeatureSet | null = null;
 
+    // this is called takeState in Yggdrasil
     push(snapshot: Snapshot): Promise<void> {
         this.featureSet = new FeatureSet(snapshot);
         return Promise.resolve();
