@@ -1,4 +1,4 @@
-import { DataSink, DataSource, HydrationDriver, RefreshPolicy } from "../hydration/hydration-components";
+import { DataSink, DataSource, HydrationDriver, RefreshOutcome } from "../hydration/hydration-components";
 
 class HydrationEngine {
     constructor(
@@ -17,6 +17,13 @@ class HydrationEngine {
 
         this.refreshPolicy.onResult(outcome);
     }
+}
+
+
+export interface RefreshPolicy {
+    nextUpdate(): Date;
+    updateNeeded(now: Date): boolean;
+    onResult(result: RefreshOutcome): void;
 }
 
 export class PollingDriver implements HydrationDriver {

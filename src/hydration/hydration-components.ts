@@ -56,13 +56,3 @@ export interface DataSource {
 export interface DataSink {
     push(snapshot: Snapshot): Promise<void>;
 }
-
-
-
-/// http stuff, move me
-
-export interface RefreshPolicy {
-    nextUpdate(): Date;
-    updateNeeded(now: Date): boolean;
-    onResult(result: RefreshOutcome): void;
-}
