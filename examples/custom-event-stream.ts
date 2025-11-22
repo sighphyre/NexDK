@@ -2,6 +2,8 @@ import { EventEmitter } from "events";
 import { DataSink, DataSource, Snapshot } from "../src/hydration/hydration-components";
 import { FeatureDelta, DeltaEventStream, StreamingDriver } from "../src";
 
+// A simple in-memory implementation of a DeltaEventStream for demonstration purposes
+// This could absolutely be replaced with a real event stream, e.g., using Kafka, Debezium or WebSockets. Pick your poison
 class InMemoryDeltaStream implements DeltaEventStream {
     private emitter = new EventEmitter();
 
