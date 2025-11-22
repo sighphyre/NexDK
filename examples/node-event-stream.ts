@@ -1,12 +1,12 @@
 import { EventEmitter } from "events";
 import { DataSink, DataSource, Snapshot } from "../src/hydration/hydration-components";
-import { Delta, DeltaEventStream, StreamingDriver } from "../src";
+import { FeatureDelta, DeltaEventStream, StreamingDriver } from "../src";
 
 class InMemoryDeltaStream implements DeltaEventStream {
     private emitter = new EventEmitter();
 
     subscribe(
-        onDelta: (delta: Delta) => void,
+        onDelta: (delta: FeatureDelta) => void,
         onError?: (err: unknown) => void,
         onEnd?: () => void,
     ): () => void {
@@ -21,7 +21,7 @@ class InMemoryDeltaStream implements DeltaEventStream {
         };
     }
 
-    emit(delta: Delta) {
+    emit(delta: FeatureDelta) {
         this.emitter.emit("delta", delta);
     }
 
@@ -46,8 +46,16 @@ class DemoDataSource implements DataSource {
     async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<"success"> {
         this.version += 1;
         const snapshot: Snapshot = {
-            features: { featureA: this.version % 2 === 0 },
-            segments: { segmentX: [`user${this.version}`] },
+            features: [{
+                name: "test",
+                enabled: this.version % 2 === 0,
+            }],
+            segments: [
+                {
+                    id: 7,
+                    constraints: [],
+                }
+            ],
             version: this.version,
         };
         await push(snapshot);
@@ -60,13 +68,12 @@ async function main() {
     const eventStream = new InMemoryDeltaStream();
     const loggingSink = new LoggingSink();
 
-    const deltaDriver = new StreamingDriver(initialDataSource, eventStream, loggingSink);
+    const streamingDriver = new StreamingDriver(initialDataSource, eventStream, loggingSink);
 
-    await deltaDriver.start();
+    await streamingDriver.start();
 
-    eventStream.emit({ type: "feature-upsert", feature: { id: 1, message: "Some feature" } });
-    eventStream.emit({ type: "feature-upsert", feature: { id: 2, message: "Some feature" } });
-
+    eventStream.emit({ events: [{ type: "feature-updated", eventId: 1, feature: { name: "Feature 1", enabled: true } }] });
+    eventStream.emit({ events: [{ type: "feature-removed", eventId: 3, project: "default", featureName: "test" }] });
 }
 
 

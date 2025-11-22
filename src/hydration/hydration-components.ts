@@ -39,7 +39,7 @@ export interface Feature {
 }
 
 export interface Segment {
-    id: string;
+    id: number;
     constraints: any
 }
 

@@ -50,20 +50,100 @@ export class StreamingDriver implements HydrationDriver {
     }
 }
 
-export type Delta =
-    | { type: "feature-upsert"; feature: Feature }
-    | { type: "feature-delete"; featureName: string }
-    | { type: "segment-upsert"; segment: Segment }
-    | { type: "segment-delete"; segmentId: string };
+export interface FeatureDelta {
+    events: DeltaEvent[];
+}
+
+export type DeltaEvent =
+    | FeatureUpdated
+    | FeatureRemoved
+    | SegmentUpdated
+    | SegmentRemoved
+    | Hydration;
+
+export type FeatureUpdated = {
+    type: 'feature-updated';
+    eventId: number;
+    feature: Feature;
+};
+
+export type FeatureRemoved = {
+    type: 'feature-removed';
+    eventId: number;
+    featureName: string;
+    project: string;
+};
+
+export type SegmentUpdated = {
+    type: 'segment-updated';
+    eventId: number;
+    segment: Segment;
+};
+
+export type SegmentRemoved = {
+    type: 'segment-removed';
+    eventId: number;
+    segmentId: number;
+};
+
+export type Hydration = {
+    type: 'hydration';
+    eventId: number;
+    features: Feature[];
+    segments: Segment[];
+};
 
 export interface DeltaEventStream {
     subscribe(
-        onDelta: (delta: Delta) => void,
+        onDelta: (delta: FeatureDelta) => void,
         onError?: (err: unknown) => void,
         onEnd?: () => void,
     ): () => void;
 }
 
+
+const applyDeltaToSnapshot = (snapshot: Snapshot, delta: DeltaEvent): Snapshot => {
+    switch (delta.type) {
+        case "feature-updated": {
+            const newFeatures = snapshot.features.filter(feat => feat.name !== delta.feature.name);
+            newFeatures.push(delta.feature);
+            return {
+                ...snapshot,
+                features: newFeatures,
+            };
+        }
+        case "feature-removed": {
+            const newFeatures = snapshot.features.filter(f => f.name !== delta.featureName);
+            return {
+                ...snapshot,
+                features: newFeatures,
+            };
+
+        }
+        case "segment-updated": {
+            const newSegments = snapshot.segments.filter(seg => seg.id !== delta.segment.id);
+            newSegments.push(delta.segment);
+            return {
+                ...snapshot,
+                segments: newSegments,
+            };
+        }
+        case "segment-removed": {
+            const newSegments = snapshot.segments.filter(s => s.id !== delta.segmentId);
+            return {
+                ...snapshot,
+                segments: newSegments,
+            };
+        }
+        case "hydration": {
+            return {
+                ...snapshot,
+                features: delta.features,
+                segments: delta.segments,
+            };
+        }
+    }
+}
 
 export class DeltaReducingSink {
     private current: Snapshot;
@@ -75,47 +155,8 @@ export class DeltaReducingSink {
         this.current = initialSnapshot;
     }
 
-    async apply(delta: Delta): Promise<void> {
-        switch (delta.type) {
-            case "feature-upsert": {
-                const f = delta.feature;
-                this.current = {
-                    ...this.current,
-                    features: {
-                        ...this.current.features,
-                        [f.name]: f,
-                    },
-                };
-                break;
-            }
-            case "feature-delete": {
-                this.current.features.filter(f => f.name !== delta.featureName);
-                break;
-
-            }
-            case "segment-upsert": {
-                const s = delta.segment;
-                this.current = {
-                    ...this.current,
-                    segments: {
-                        ...this.current.segments,
-                        [s.id]: s,
-                    },
-                };
-                break;
-            }
-            case "segment-delete": {
-                this.current.segments = this.current.segments.filter(s => s.id !== delta.segmentId);
-                break;
-            }
-        }
-
-        this.current = {
-            ...this.current,
-            version: this.current.version + 1,
-        };
-
-        // Push updated snapshot into the normal pipeline
+    async apply(delta: FeatureDelta): Promise<void> {
+        this.current = delta.events.reduce(applyDeltaToSnapshot, this.current);
         await this.snapshotSink.push(this.current);
     }
 
