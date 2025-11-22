@@ -10,29 +10,15 @@ import {
 class DemoDataSource implements DataSource {
     private version = 0;
 
-    async pull(): Promise<RefreshResult> {
+    async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<"success"> {
         this.version += 1;
-
-        if (this.version % 2 === 0) {
-            return { outcome: "not-modified" };
-        }
-
         const snapshot: Snapshot = {
-            features: {
-                "demo-toggle": {
-                    enabled: true,
-                    variant: "blue",
-                },
-            },
-            segments: {},
+            features: { featureA: this.version % 2 === 0 },
+            segments: { segmentX: [`user${this.version}`] },
             version: this.version,
         };
-
-        return {
-            outcome: "success",
-            snapshot,
-            etag: `demo-${this.version}`,
-        };
+        await push(snapshot);
+        return "success";
     }
 }
 

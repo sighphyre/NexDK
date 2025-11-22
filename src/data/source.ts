@@ -5,7 +5,7 @@ export type Snapshot = {
 }
 
 export interface DataSource {
-    pull(): Promise<RefreshResult>;
+    pull(push: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome>;
 }
 
 export interface DataSink {
@@ -87,25 +87,33 @@ export class PollingDriver implements HydrationDriver {
 }
 
 class HydrationEngine {
-    constructor(readonly source: DataSource, readonly sink: DataSink, readonly refreshPolicy: RefreshPolicy) { }
+    constructor(
+        readonly source: DataSource,
+        readonly sink: DataSink,
+        readonly refreshPolicy: RefreshPolicy,
+    ) { }
 
     async tick() {
         const now = new Date();
-        if (this.refreshPolicy.updateNeeded(now)) {
-            const result = await this.source.pull();
-            this.refreshPolicy.onResult(result.outcome);
-            if (result.outcome === "success") {
-                await this.sink.push(result.snapshot);
-            }
+        if (!this.refreshPolicy.updateNeeded(now)) {
+            return;
         }
+
+        const outcome = await this.source.pull(snapshot => this.sink.push(snapshot));
+
+        this.refreshPolicy.onResult(outcome);
     }
 }
 
 //bare bones implementation, we just use standard fetch to pull from the Unleash URL
 export class HttpDataSource implements DataSource {
-    constructor(readonly url: string, readonly apiKey: string, readonly etag?: string) { }
+    constructor(
+        readonly url: string,
+        readonly apiKey: string,
+        readonly etag?: string,
+    ) {}
 
-    async pull(): Promise<RefreshResult> {
+    async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
         const headers: Record<string, string> = {
             "Authorization": this.apiKey,
             "Accept": "application/json",
@@ -113,7 +121,9 @@ export class HttpDataSource implements DataSource {
         if (this.etag) {
             headers["If-None-Match"] = this.etag;
         }
+
         const response = await fetch(this.url, { headers });
+
         if (response.status === 200) {
             const data = await response.json();
             const newEtag = response.headers.get("ETag") || "";
@@ -122,30 +132,23 @@ export class HttpDataSource implements DataSource {
                 segments: data.segments,
                 version: data.version,
             };
-            return {
-                outcome: "success",
-                snapshot,
-                etag: newEtag,
-            };
-        } else if (response.status === 304) {
-            return {
-                outcome: "not-modified",
-            };
-        } else if (response.status === 429) {
-            return {
-                outcome: "rate-limited",
-            };
-        } else if (response.status >= 400 && response.status < 500) {
-            return {
-                outcome: "config-failure",
-                error: new Error(`Client error: ${response.status}`),
-            };
-        } else {
-            return {
-                outcome: "source-failure",
-                error: new Error(`Server error: ${response.status}`),
-            };
+            await push(snapshot);
+            return "success";
         }
+
+        if (response.status === 304) {
+            return "not-modified";
+        }
+
+        if (response.status === 429) {
+            return "rate-limited";
+        }
+
+        if (response.status >= 400 && response.status < 500) {
+            return "config-failure";
+        }
+
+        return "source-failure";
     }
 }
 
@@ -171,7 +174,7 @@ export class PollingRefreshPolicy implements RefreshPolicy {
     }
 }
 
-// Write to all child data sinks, returning control when all are done
+// Write to all child data sinks, returning control when all are finished but not necessarily successfully
 export class FanOutDataSink implements DataSink {
     private sinks: DataSink[];
 
@@ -186,23 +189,23 @@ export class FanOutDataSink implements DataSink {
 }
 
 // a data source that unions N child data sources, when data is requested, we try to fetch all at the same time,
-// as soon as anyone of those returns a successful result we return it to the caller, dropping the others in flight
+// as soon as anyone of those returns a success, we return that result, otherwise we wait for all to fail and return the last failure
 export class UnionDataSource implements DataSource {
     private sources: DataSource[];
     constructor(...sources: DataSource[]) {
         this.sources = sources;
     }
 
-    async pull(): Promise<RefreshResult> {
-        return new Promise<RefreshResult>((resolve, reject) => {
+    async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
+        return new Promise<RefreshOutcome>((resolve, reject) => {
             let settled = false;
             let pending = this.sources.length;
             for (const source of this.sources) {
-                source.pull().then(result => {
+                source.pull(push).then(result => {
                     if (settled) {
                         return;
                     }
-                    if (result.outcome === "success") {
+                    if (result === "success" || result === "not-modified") {
                         settled = true;
                         resolve(result);
                     } else {
