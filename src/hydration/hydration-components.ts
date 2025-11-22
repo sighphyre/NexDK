@@ -1,4 +1,4 @@
-export type RefreshOutcome = "success" | "source-failure" | "config-failure" | "rate-limited" | "not-modified";
+export type RefreshOutcome = "success" | "source-failure" | "config-failure" | "rate-limited" | "not-modified" | "mode-change-requested";
 
 
 export type RefreshResult = SuccessResult | FailureResult | ConfigFailureResult | RateLimited | NotModified;
@@ -21,16 +21,19 @@ type NotModified = {
     outcome: "not-modified"
 }
 
-
 type SuccessResult = {
     outcome: "success"
     snapshot: Snapshot;
     etag: string;
 }
 
+export type DriverState = "inactive" | "paused" | "active" | "completed";
+
 export interface HydrationDriver {
     start(): Promise<void>;
     stop(): Promise<void>;
+    pause(): Promise<void>;
+    resume(): Promise<void>;
 }
 
 export interface Feature {

@@ -1,7 +1,9 @@
-import { DataSink, DataSource, Feature, HydrationDriver, Segment, Snapshot } from "../hydration/hydration-components";
+import { DataSink, DataSource, DriverState, Feature, HydrationDriver, Segment, Snapshot } from "../hydration/hydration-components";
 
 export class StreamingDriver implements HydrationDriver {
     private unsubscribe?: () => void;
+    private state: DriverState = "inactive";
+    private reducingSink?: DeltaReducingSink;
 
     constructor(
         private readonly initialSource: DataSource,
@@ -10,6 +12,15 @@ export class StreamingDriver implements HydrationDriver {
     ) { }
 
     async start() {
+        if (this.state === "completed") {
+            throw new Error(`Cannot start a completed driver`);
+        }
+        if (this.state !== "inactive" || this.unsubscribe) {
+            return
+        }
+
+        this.state = "active";
+
         let lastSnapshot: Snapshot | null = null;
 
         const outcome = await this.initialSource.pull(async (snapshot) => {
@@ -23,12 +34,62 @@ export class StreamingDriver implements HydrationDriver {
             );
         }
 
-        const reducingSink = new DeltaReducingSink(lastSnapshot, this.dataSink);
+        this.reducingSink = new DeltaReducingSink(lastSnapshot, this.dataSink);
 
         this.unsubscribe = this.eventStream.subscribe(
             async (delta) => {
                 try {
-                    await reducingSink.apply(delta);
+                    await this.reducingSink?.apply(delta);
+                } catch (err) {
+                    console.error("StreamingDriver: failed to apply delta:", err);
+                }
+            },
+            (err) => {
+                console.error("StreamingDriver: stream error:", err);
+            },
+            () => {
+                console.warn("StreamingDriver: stream ended");
+            },
+        );
+    }
+
+    async pause(): Promise<void> {
+        if (this.state !== "active") {
+            return;
+        }
+
+        this.state = "paused";
+
+        if (this.unsubscribe) {
+            this.unsubscribe();
+            this.unsubscribe = undefined;
+        }
+    }
+
+    async resume(): Promise<void> {
+        if (this.state === "active") {
+            return;
+        }
+
+
+        if (this.state === "completed") {
+            throw new Error(`Cannot resume a completed driver`);
+        }
+        if (!this.reducingSink) {
+            throw new Error("StreamingDriver: internal error, no reducingSink");
+        }
+        if (this.unsubscribe) {
+            this.state = "active";
+            return;
+        }
+
+        this.state = "active";
+
+        this.unsubscribe = this.eventStream.subscribe(
+            async (delta) => {
+                if (this.state !== "active") return;
+                try {
+                    await this.reducingSink!.apply(delta);
                 } catch (err) {
                     console.error("StreamingDriver: failed to apply delta:", err);
                 }
@@ -156,7 +217,9 @@ export class DeltaReducingSink {
     }
 
     async apply(delta: FeatureDelta): Promise<void> {
+        // console.log("DeltaReducingSink: applying delta", delta);
         this.current = delta.events.reduce(applyDeltaToSnapshot, this.current);
+
         await this.snapshotSink.push(this.current);
     }
 
