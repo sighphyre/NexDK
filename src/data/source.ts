@@ -1,21 +1,21 @@
-type Snapshot = {
+export type Snapshot = {
     features: Record<string, any>;
     segments: Record<string, any>;
     version: number;
 }
 
-interface DataSource {
+export interface DataSource {
     pull(): Promise<RefreshResult>;
 }
 
-interface DataSink {
+export interface DataSink {
     push(snapshot: Snapshot): Promise<void>;
 }
 
 
-type RefreshOutcome = "success" | "source-failure" | "config-failure" | "rate-limited" | "not-modified";
+export type RefreshOutcome = "success" | "source-failure" | "config-failure" | "rate-limited" | "not-modified";
 
-type RefreshResult = SuccessResult | FailureResult | ConfigFailureResult | RateLimited | NotModified;
+export type RefreshResult = SuccessResult | FailureResult | ConfigFailureResult | RateLimited | NotModified;
 
 type SuccessResult = {
     outcome: "success"
@@ -45,21 +45,43 @@ type HydrationState = {
     lastAttempt: Date;
 }
 
-interface RefreshPolicy {
+export interface RefreshPolicy {
     nextUpdate(): Date;
     updateNeeded(now: Date): boolean;
     onResult(result: RefreshOutcome): void;
 }
 
 export class HydrationDriver {
-    constructor(private engine: HydrationEngine, private intervalMs: number) { }
+    private engine: HydrationEngine;
+    private timer?: ReturnType<typeof setInterval>;
+
+    constructor(
+        source: DataSource,
+        sink: DataSink,
+        refreshPolicy: RefreshPolicy,
+        private intervalMs: number,
+    ) {
+        this.engine = new HydrationEngine(source, sink, refreshPolicy);
+    }
 
     start() {
-        setInterval(() => {
+        if (this.timer) {
+            return;
+        }
+
+        this.timer = setInterval(() => {
             this.engine.tick().catch(err => {
                 console.error("Hydration tick failed:", err);
             });
         }, this.intervalMs);
+    }
+
+    stop() {
+        if (!this.timer) {
+            return;
+        }
+        clearInterval(this.timer);
+        this.timer = undefined;
     }
 }
 
@@ -79,7 +101,7 @@ class HydrationEngine {
 }
 
 //bare bones implementation, we just use standard fetch to pull from the Unleash URL
-class HttpDataSource implements DataSource {
+export class HttpDataSource implements DataSource {
     constructor(readonly url: string, readonly apiKey: string, readonly etag?: string) { }
 
     async pull(): Promise<RefreshResult> {
@@ -126,7 +148,7 @@ class HttpDataSource implements DataSource {
     }
 }
 
-class PollingRefreshPolicy implements RefreshPolicy {
+export class PollingRefreshPolicy implements RefreshPolicy {
     private intervalMs: number;
     private nextUpdateTime: Date;
 
