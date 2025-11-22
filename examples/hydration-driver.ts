@@ -1,7 +1,7 @@
 import {
     DataSink,
     DataSource,
-    HydrationDriver,
+    PollingDriver,
     PollingRefreshPolicy,
     RefreshResult,
     Snapshot,
@@ -46,7 +46,7 @@ async function main() {
     const source = new DemoDataSource();
     const sink = new LoggingSink();
     const refreshPolicy = new PollingRefreshPolicy(2_000);
-    const driver = new HydrationDriver(source, sink, refreshPolicy, 500);
+    const driver = new PollingDriver(source, sink, refreshPolicy, 100);
 
     driver.start();
     console.log("Hydration driver started. Waiting for updates...\n");
