@@ -1,8 +1,8 @@
-import { Engine, FanOutDataSink, FileBackup, HttpDataSource, HydrationDriver, PollingDriver, PollingRefreshPolicy, SequentialDataSource } from "../src";
+import { Engine, FanOutDataSink, FileBackup, ApiDataSource, HydrationDriver, PollingDriver, PollingRefreshPolicy, SequentialDataSource } from "../src";
 
 async function main() {
     const filePersistence = new FileBackup("backup.json");
-    const apiDataSource = new HttpDataSource(
+    const apiDataSource = new ApiDataSource(
         "http://localhost:4242/api/client/features",
         "*:development.0e244a346fec7bca236182d59ffa232baa16c14c68acb2ec21b2c1d3"
     );

@@ -27,13 +27,12 @@ type SuccessResult = {
     etag: string;
 }
 
-export type DriverState = "inactive" | "paused" | "active" | "completed";
+export type DriverState = "never-started" | "running" | "paused" | "stopped";
 
 export interface HydrationDriver {
     start(): Promise<void>;
     stop(): Promise<void>;
     pause(): Promise<void>;
-    resume(): Promise<void>;
 }
 
 export interface Feature {

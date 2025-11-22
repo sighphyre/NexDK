@@ -1,5 +1,6 @@
 import { FeatureDelta, DeltaEventStream } from "./streaming-driver";
 import { EventSource } from "./event-source";
+import { FetchModeController } from "../mode-control/coordinator";
 
 export interface SseDeltaEventStreamingOptions {
     url: string;
@@ -7,12 +8,13 @@ export interface SseDeltaEventStreamingOptions {
     instanceId: string;
     headers: Record<string, string>;
     connectionId?: string;
+
 }
 
 export class SseDeltaEventStream implements DeltaEventStream {
     private eventSource: EventSource;
 
-    constructor({ url, appName, instanceId, headers, connectionId }: SseDeltaEventStreamingOptions) {
+    constructor({ url, appName, instanceId, headers, connectionId }: SseDeltaEventStreamingOptions, private fetchModeController?: FetchModeController) {
 
         const esInit = {
             headers: {
@@ -54,17 +56,22 @@ export class SseDeltaEventStream implements DeltaEventStream {
             onEnd();
         };
 
-        es.addEventListener("unleash-connected", handleFlagsFromStream as any);
-        es.addEventListener("unleash-updated", handleFlagsFromStream as any);
-        es.addEventListener("error", handleError as any);
-        es.addEventListener("end", handleEnd as any);
+        const handleModeChange = (event: { data: string }) => {
+            this.fetchModeController?.setServerMode(event.data as "polling" | "streaming");
+        }
 
-        // Return unsubscribe
+        es.addEventListener("unleash-connected", handleFlagsFromStream);
+        es.addEventListener("unleash-updated", handleFlagsFromStream);
+        es.addEventListener("error", handleError);
+        es.addEventListener("end", handleEnd);
+        es.addEventListener("fetch-mode", handleModeChange);
+
         return () => {
-            es.removeEventListener("unleash-connected", handleFlagsFromStream as any);
-            es.removeEventListener("unleash-updated", handleFlagsFromStream as any);
-            es.removeEventListener("error", handleError as any);
-            es.removeEventListener("end", handleEnd as any);
+            es.removeEventListener("unleash-connected", handleFlagsFromStream);
+            es.removeEventListener("unleash-updated", handleFlagsFromStream);
+            es.removeEventListener("error", handleError);
+            es.removeEventListener("end", handleEnd);
+            es.removeEventListener("fetch-mode", handleModeChange);
         };
     }
 }

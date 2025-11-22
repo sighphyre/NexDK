@@ -1,12 +1,15 @@
 import { DataSink, DataSource, RefreshOutcome, Snapshot } from "../hydration/hydration-components";
 import { writeFileSync } from 'fs';
+import { FetchModeController } from "../mode-control/coordinator";
 
 
-export class HttpDataSource implements DataSource {
+export class ApiDataSource implements DataSource {
+    private etag?: string;
+
     constructor(
         readonly url: string,
         readonly apiKey: string,
-        readonly etag?: string,
+        private fetchController?: FetchModeController
     ) { }
 
     async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
@@ -22,7 +25,19 @@ export class HttpDataSource implements DataSource {
 
         if (response.status === 200) {
             const data = await response.json();
-            const newEtag = response.headers.get("ETag") || "";
+            const newEtag = response.headers.get("ETag");
+            const fetchModeHint = response.headers.get('fetch-mode') as
+                | 'streaming'
+                | 'polling'
+                | null;
+
+            if (this.fetchController && fetchModeHint) {
+                this.fetchController.setServerMode(fetchModeHint);
+            }
+
+            if (newEtag) {
+                this.etag = newEtag;
+            }
             const snapshot: Snapshot = {
                 features: data.features,
                 segments: data.segments ?? [],
@@ -30,21 +45,15 @@ export class HttpDataSource implements DataSource {
             };
             await push(snapshot);
             return "success";
-        }
-
-        if (response.status === 304) {
+        } else if (response.status === 304) {
             return "not-modified";
-        }
-
-        if (response.status === 429) {
+        } else if (response.status === 429) {
             return "rate-limited";
-        }
-
-        if (response.status >= 400 && response.status < 500) {
+        } else if (response.status >= 400 && response.status < 500) {
             return "config-failure";
+        } else {
+            return "source-failure";
         }
-
-        return "source-failure";
     }
 }
 

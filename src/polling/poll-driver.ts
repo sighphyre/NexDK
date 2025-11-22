@@ -23,7 +23,7 @@ class HydrationEngine {
 export class PollingDriver implements HydrationDriver {
     private engine: HydrationEngine;
     private timer?: ReturnType<typeof setInterval>;
-    private state: DriverState = "inactive";
+    private state: DriverState = "never-started";
 
     constructor(
         source: DataSource,
@@ -35,47 +35,38 @@ export class PollingDriver implements HydrationDriver {
     }
 
     async start() {
-        if (this.state === "completed") {
-            throw new Error(`Cannot start a completed driver`);
-        }
-        if (this.state !== "inactive" || this.timer) {
-            return
+        if (this.state === "running") return;
+        if (this.state === "stopped") {
+            throw new Error("Cannot start a stopped driver");
         }
 
-        this.state = "active";
+        if (!this.timer) {
+            this.timer = setInterval(() => {
+                if (this.state !== "running") return;
+                this.engine.tick().catch((err) => {
+                    console.error("Hydration tick failed:", err);
+                });
+            }, this.intervalMs);
+        }
 
-        this.timer = setInterval(() => {
-            if (this.state !== "active") {
-                return;
-            }
-            this.engine.tick().catch(err => {
-                console.error("Hydration tick failed:", err);
-            });
-        }, this.intervalMs);
+        this.state = "running";
     }
 
-    pause(): Promise<void> {
-        if (this.state === "completed") {
-            throw new Error(`Cannot pause a completed driver`);
+    async pause(): Promise<void> {
+        if (this.state !== "running") return;
+        if (this.timer) {
+            clearInterval(this.timer);
+            this.timer = undefined;
         }
         this.state = "paused";
-        return Promise.resolve();
     }
 
-    resume(): Promise<void> {
-        if (this.state === "completed") {
-            throw new Error(`Cannot resume a completed driver`);
+    async stop(): Promise<void> {
+        if (this.state === "stopped") return;
+        if (this.timer) {
+            clearInterval(this.timer);
+            this.timer = undefined;
         }
-        this.state = "active";
-        return Promise.resolve();
-    }
-
-    async stop() {
-        if (!this.timer || this.state === "completed") {
-            return;
-        }
-        this.state = "completed";
-        clearInterval(this.timer);
-        this.timer = undefined;
+        this.state = "stopped";
     }
 }

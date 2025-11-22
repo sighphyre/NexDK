@@ -2,7 +2,7 @@ import { DataSink, DataSource, DriverState, Feature, HydrationDriver, Segment, S
 
 export class StreamingDriver implements HydrationDriver {
     private unsubscribe?: () => void;
-    private state: DriverState = "inactive";
+    private state: DriverState = "never-started";
     private reducingSink?: DeltaReducingSink;
 
     constructor(
@@ -11,96 +11,71 @@ export class StreamingDriver implements HydrationDriver {
         private readonly dataSink: DataSink,
     ) { }
 
-    async start() {
-        if (this.state === "completed") {
-            throw new Error(`Cannot start a completed driver`);
-        }
-        if (this.state !== "inactive" || this.unsubscribe) {
-            return
-        }
-
-        this.state = "active";
-
-        let lastSnapshot: Snapshot | null = null;
-
-        const outcome = await this.initialSource.pull(async (snapshot) => {
-            lastSnapshot = snapshot;
-            await this.dataSink.push(snapshot);
-        });
-
-        if (!lastSnapshot) {
-            throw new Error(
-                `StreamingDriver: initialSource did not produce a snapshot (outcome=${outcome})`,
-            );
-        }
-
-        this.reducingSink = new DeltaReducingSink(lastSnapshot, this.dataSink);
-
-        this.unsubscribe = this.eventStream.subscribe(
-            async (delta) => {
-                try {
-                    await this.reducingSink?.apply(delta);
-                } catch (err) {
-                    console.error("StreamingDriver: failed to apply delta:", err);
-                }
-            },
-            (err) => {
-                console.error("StreamingDriver: stream error:", err);
-            },
-            () => {
-                console.warn("StreamingDriver: stream ended");
-            },
-        );
-    }
-
-    async pause(): Promise<void> {
-        if (this.state !== "active") {
+   async start(): Promise<void> {
+        if (this.state === "running") {
             return;
         }
 
-        this.state = "paused";
+        if (this.state === "stopped") {
+            throw new Error("StreamingDriver: start() called after stop()");
+        }
+
+        if (this.state === "never-started") {
+            let lastSnapshot: Snapshot | null = null;
+
+            const outcome = await this.initialSource.pull(async (snapshot) => {
+                lastSnapshot = snapshot;
+                await this.dataSink.push(snapshot);
+            });
+
+            if (!lastSnapshot) {
+                throw new Error(
+                    `StreamingDriver: initialSource did not produce a snapshot (outcome=${outcome})`,
+                );
+            }
+
+            this.reducingSink = new DeltaReducingSink(lastSnapshot, this.dataSink);
+        }
+
+        if (!this.reducingSink) {
+            throw new Error("StreamingDriver: internal error, reducingSink missing");
+        }
+
+        if (!this.unsubscribe) {
+            this.unsubscribe = this.eventStream.subscribe(
+                async (delta) => {
+                    if (this.state !== "running") {
+                        return;
+                    }
+                    try {
+                        await this.reducingSink!.apply(delta);
+                    } catch (err) {
+                        console.error("StreamingDriver: failed to apply delta:", err);
+                    }
+                },
+                (err) => {
+                    console.error("StreamingDriver: stream error:", err);
+                },
+                () => {
+                    console.warn("StreamingDriver: stream ended");
+                },
+            );
+        }
+
+        this.state = "running";
+    }
+
+    async pause(): Promise<void> {
+        if (this.state !== "running") {
+            return;
+        }
 
         if (this.unsubscribe) {
             this.unsubscribe();
             this.unsubscribe = undefined;
         }
-    }
 
-    async resume(): Promise<void> {
-        if (this.state === "active") {
-            return;
-        }
-
-
-        if (this.state === "completed") {
-            throw new Error(`Cannot resume a completed driver`);
-        }
-        if (!this.reducingSink) {
-            throw new Error("StreamingDriver: internal error, no reducingSink");
-        }
-        if (this.unsubscribe) {
-            this.state = "active";
-            return;
-        }
-
-        this.state = "active";
-
-        this.unsubscribe = this.eventStream.subscribe(
-            async (delta) => {
-                if (this.state !== "active") return;
-                try {
-                    await this.reducingSink!.apply(delta);
-                } catch (err) {
-                    console.error("StreamingDriver: failed to apply delta:", err);
-                }
-            },
-            (err) => {
-                console.error("StreamingDriver: stream error:", err);
-            },
-            () => {
-                console.warn("StreamingDriver: stream ended");
-            },
-        );
+        this.state = "paused";
     }
 
     async stop() {
