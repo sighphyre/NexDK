@@ -111,7 +111,7 @@ export class HttpDataSource implements DataSource {
         readonly url: string,
         readonly apiKey: string,
         readonly etag?: string,
-    ) {}
+    ) { }
 
     async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
         const headers: Record<string, string> = {
@@ -340,5 +340,73 @@ export class JitterRefreshPolicy implements RefreshPolicy {
         const range = intervalMs * jitterFactor;
         const delta = (Math.random() * 2 - 1) * range;
         this.jitteredNext = new Date(baseNext.getTime() + delta);
+    }
+}
+
+
+export class CompositeDataSource implements DataSource {
+    constructor(
+        private readonly bootstrapSource: DataSource,
+        private readonly apiSource: DataSource,
+    ) { }
+
+    async pull(outerPush: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
+        let bootstrapOutcome: RefreshOutcome | undefined;
+        let apiOutcome: RefreshOutcome | undefined;
+
+        let apiApplied = false;
+        let bootstrapApplied = false;
+
+        const bootstrapPush = async (snapshot: Snapshot) => {
+            if (apiApplied) {
+                return;
+            }
+            bootstrapApplied = true;
+            await outerPush(snapshot);
+        };
+
+        // This is a domain decision: the API is the authoritative source, so if it
+        // returns data, we overwrite bootstrapping
+        const apiPush = async (snapshot: Snapshot) => {
+            apiApplied = true;
+            await outerPush(snapshot);
+        };
+
+        const bootstrapPromise = this.bootstrapSource
+            .pull(bootstrapPush)
+            .then(o => { bootstrapOutcome = o; })
+            .catch(err => {
+                if (!bootstrapOutcome) {
+                    bootstrapOutcome = "source-failure";
+                }
+            });
+
+        const apiPromise = this.apiSource
+            .pull(apiPush)
+            .then(o => { apiOutcome = o; })
+            .catch(err => {
+                if (!apiOutcome) {
+                    apiOutcome = "source-failure";
+                }
+            });
+
+        // This is a little hack so that we don't have to fight the promise API to death
+        // if the API call has returned we don't actually have to wait for bootstrapping to complete
+        // but it's also safe and cheap to do so since the caller isn't blocking anything else important going on
+        // Ten bucks says Nuno has something more elegant off the top of his head
+        await Promise.allSettled([bootstrapPromise, apiPromise]);
+
+        if (apiOutcome === "success" || apiOutcome === "not-modified" || bootstrapOutcome === "success") {
+            return "success";
+        }
+
+        // The only important failure is the API one, so from the caller's perspective that's what matters
+        if (apiOutcome) return apiOutcome;
+        if (bootstrapOutcome) return bootstrapOutcome;
+
+        // Life is bad at this point. Nothing we tried has succeeded and we're all out of ideas.
+        // Hopefully file backup does something. However, it's not this code's job to decide how to handle that failure
+        // only to report that this data source has failed to hydrate successfully
+        return "source-failure";
     }
 }
