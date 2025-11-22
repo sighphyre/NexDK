@@ -1,4 +1,4 @@
-import { DataSource, Snapshot, SseDeltaEventStream, StreamingDriver } from "../src";
+import { DataSource, Engine, FanOutDataSink, Snapshot, SseDeltaEventStream, StreamingDriver } from "../src";
 
 class DemoDataSource implements DataSource {
     private version = 0;
@@ -32,11 +32,18 @@ async function main() {
         appName: "demo-app",
         instanceId: "demo-instance",
     });
+    const engine = new Engine();
     const loggingSink = new LoggingSink();
+    const sinks = new FanOutDataSink(engine, loggingSink);
 
-    const streamingDriver = new StreamingDriver(initialDataSource, eventStream, loggingSink);
+    const streamingDriver = new StreamingDriver(initialDataSource, eventStream, sinks);
 
     await streamingDriver.start();
+
+    setInterval(() => {
+        const isEnabled = engine.isEnabled("test-feature", { userId: "user123" });
+        console.log(`Feature 'test-feature' enabled for user123: ${isEnabled}`);
+    }, 1000);
 }
 
 main().catch(err => {

@@ -1,4 +1,10 @@
-import { RefreshOutcome, RefreshPolicy } from "../hydration/hydration-components";
+import { RefreshOutcome } from "../hydration/hydration-components";
+
+export interface RefreshPolicy {
+    nextUpdate(): Date;
+    updateNeeded(now: Date): boolean;
+    onResult(result: RefreshOutcome): void;
+}
 
 export class PollingRefreshPolicy implements RefreshPolicy {
     private intervalMs: number;
