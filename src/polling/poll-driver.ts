@@ -5,6 +5,8 @@ import { DataSource } from "../types/base-types";
 import { RefreshPolicy } from "./refresh-policy";
 
 class PollingEngine {
+    private inflight: boolean = false;
+
     constructor(
         readonly source: DataSource,
         readonly sink: DataSink,
@@ -17,7 +19,15 @@ class PollingEngine {
             return;
         }
 
+        if (this.inflight) {
+            return;
+        }
+
+        // a data source may choose to not return control immediately
+        // and we don't want to fire many concurrent requests in that case
+        this.inflight = true;
         const outcome = await this.source.pull(snapshot => this.sink.accept(snapshot));
+        this.inflight = false;
 
         this.refreshPolicy.onResult(outcome);
     }
