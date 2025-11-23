@@ -24,7 +24,6 @@ class LoggingSink implements DataSink {
 
 async function main() {
     const engine = new Engine();
-    const initialDataSource = new DemoDataSource();
     const modeController = new FetchModeController("streaming");
 
     // Probably swap these for a locally running instance, there seems to be a bug in the Unleash side of
@@ -51,6 +50,7 @@ async function main() {
 
     const streamingDriver = new StreamingDriver(apiDataSource, eventStream, sinks);
     const pollingDriver = new PollingDriver(
+        apiDataSource,
         apiDataSource,
         sinks,
         new PollingRefreshPolicy(15000),

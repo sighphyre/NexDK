@@ -20,6 +20,7 @@ async function main() {
 
     const driver = new PollingDriver(
         startupDataSource,
+        apiDataSource,
         dataSink,
         new PollingRefreshPolicy(500),
     );

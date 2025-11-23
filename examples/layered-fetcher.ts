@@ -69,6 +69,7 @@ async function main() {
 
 
     const driver = new PollingDriver(
+        apiDataSource,
         failoverSource,
         new LoggingSink(),
         backoffPolicy,

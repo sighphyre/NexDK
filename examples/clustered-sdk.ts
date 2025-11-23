@@ -102,6 +102,7 @@ async function main() {
 
     const driver = new PollingDriver(
         clusterSource,
+        clusterSource,
         loggingSink,
         pollingPolicy,
         100,

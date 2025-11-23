@@ -37,17 +37,26 @@ export class PollingDriver implements HydrationDriver {
     private engine: PollingEngine;
     private timer?: ReturnType<typeof setInterval>;
     private state: DriverState = "never-started";
+    private hydrated: boolean = false;
 
     constructor(
-        source: DataSource,
-        sink: DataSink,
-        refreshPolicy: RefreshPolicy,
+        private startupSource: DataSource,
+        private source: DataSource,
+        private sink: DataSink,
+        private refreshPolicy: RefreshPolicy,
         private intervalMs: number = 100,
     ) {
         this.engine = new PollingEngine(source, sink, refreshPolicy);
     }
 
     async start() {
+        if (!this.hydrated) {
+            await this.startupSource.pull(async (snapshot) => {
+                await this.sink.accept(snapshot);
+            });
+            this.hydrated = true;
+        }
+
         if (this.state === "running") return;
         if (this.state === "stopped") {
             throw new Error("Cannot start a stopped driver");
