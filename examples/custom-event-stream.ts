@@ -1,6 +1,5 @@
 import { EventEmitter } from "events";
-import { DataSink, DataSource, Snapshot } from "../src/hydration/hydration-components";
-import { FeatureDelta, DeltaEventStream, StreamingDriver } from "../src";
+import { FeatureDelta, DeltaEventStream, StreamingDriver, DataSink, ApiClientFeatures, DataSource, Engine, FanOutDataSink } from "../src";
 
 // A simple in-memory implementation of a DeltaEventStream for demonstration purposes
 // This could absolutely be replaced with a real event stream, e.g., using Kafka, Debezium or WebSockets. Pick your poison
@@ -36,18 +35,12 @@ class InMemoryDeltaStream implements DeltaEventStream {
     }
 }
 
-class LoggingSink implements DataSink {
-    async push(snapshot: Snapshot): Promise<void> {
-        console.log("Received snapshot:", JSON.stringify(snapshot, null, 2));
-    }
-}
-
 class DemoDataSource implements DataSource {
     private version = 0;
 
-    async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<"success"> {
+    async pull(accept: (snapshot: ApiClientFeatures) => Promise<void>): Promise<"success"> {
         this.version += 1;
-        const snapshot: Snapshot = {
+        const snapshot: ApiClientFeatures = {
             features: [{
                 name: "test",
                 enabled: this.version % 2 === 0,
@@ -60,7 +53,7 @@ class DemoDataSource implements DataSource {
             ],
             version: this.version,
         };
-        await push(snapshot);
+        await accept(snapshot);
         return "success";
     }
 }
@@ -68,14 +61,22 @@ class DemoDataSource implements DataSource {
 async function main() {
     const initialDataSource = new DemoDataSource();
     const eventStream = new InMemoryDeltaStream();
-    const loggingSink = new LoggingSink();
+    const engine = new Engine();
 
-    const streamingDriver = new StreamingDriver(initialDataSource, eventStream, loggingSink);
+    const streamingDriver = new StreamingDriver(initialDataSource, eventStream, engine);
 
     await streamingDriver.start();
 
-    eventStream.emit({ events: [{ type: "feature-updated", eventId: 1, feature: { name: "Feature 1", enabled: true } }] });
-    eventStream.emit({ events: [{ type: "feature-removed", eventId: 3, project: "default", featureName: "test" }] });
+    setInterval(() => {
+        const isEnabled = engine.isEnabled("test-feature", { userId: "user123" });
+        console.log(`Feature 'test-feature' enabled for user123: ${isEnabled}`);
+    }, 1000);
+
+    setInterval(() => {
+        const enabled = Math.random() > 0.5;
+        console.log("Sending a new event: feature 'test-feature' enabled =", enabled);
+        eventStream.emit({ events: [{ type: "feature-updated", eventId: Date.now(), feature: { name: "test-feature", enabled } }] });
+    }, 3000);
 }
 
 

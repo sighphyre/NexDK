@@ -1,12 +1,12 @@
-import { ApiDataSource, DataSource, Engine, FanOutDataSink, PollingDriver, PollingRefreshPolicy, Snapshot, SseDeltaEventStream, StreamingDriver } from "../src";
-import { FetchModeController, ModeCoordinatorDriver } from "../src/mode-control/coordinator";
+import { DataSource, ApiClientFeatures, Engine, SseDeltaEventStream, ApiDataSource, StreamingDriver, PollingDriver, PollingRefreshPolicy, FanOutDataSink, DataSink } from "../src";
+import { FetchModeController, ModeCoordinatorDriver } from "../src/streaming/coordinator";
 
 class DemoDataSource implements DataSource {
     private version = 0;
 
-    async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<"success"> {
+    async pull(push: (snapshot: ApiClientFeatures) => Promise<void>): Promise<"success"> {
         this.version += 1;
-        const snapshot: Snapshot = {
+        const snapshot: ApiClientFeatures = {
             features: [],
             segments: [],
             version: this.version,
@@ -16,30 +16,42 @@ class DemoDataSource implements DataSource {
     }
 }
 
+class LoggingSink implements DataSink {
+    async accept(snapshot: ApiClientFeatures): Promise<void> {
+        console.log("Received snapshot");
+    }
+}
+
 async function main() {
     const engine = new Engine();
     const initialDataSource = new DemoDataSource();
     const modeController = new FetchModeController("streaming");
 
+
+    const apiKey = "*:development.e0a591cf50d8bff42f852a89f1466a0cb5d2a457ac42385682640f08";
+    const url = "https://sandbox.getunleash.io/enterprise/api/client";
+
     const eventStream = new SseDeltaEventStream({
-        url: "http://localhost:4242/api/client/streaming",
+        url: url + "/streaming",
         headers: {
-            "Authorization": "*:development.0e244a346fec7bca236182d59ffa232baa16c14c68acb2ec21b2c1d3",
+            "Authorization": apiKey,
         },
         appName: "demo-app",
         instanceId: "demo-instance",
     }, modeController);
 
     const apiDataSource = new ApiDataSource(
-        "http://localhost:4242/api/client/features",
-        "*:development.0e244a346fec7bca236182d59ffa232baa16c14c68acb2ec21b2c1d3"
+        url + "/features",
+        apiKey
         , modeController
     );
 
-    const streamingDriver = new StreamingDriver(initialDataSource, eventStream, engine);
+    const sinks = new FanOutDataSink(engine, new LoggingSink);
+
+    const streamingDriver = new StreamingDriver(initialDataSource, eventStream, sinks);
     const pollingDriver = new PollingDriver(
         apiDataSource,
-        engine,
+        sinks,
         new PollingRefreshPolicy(15000),
     );
 

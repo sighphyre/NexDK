@@ -1,7 +1,10 @@
-import { DataSink, DataSource, DriverState, HydrationDriver } from "../hydration/hydration-components";
+import { DriverState } from "../types/base-types";
+import { HydrationDriver } from "../types/base-types";
+import { DataSink } from "../types/base-types";
+import { DataSource } from "../types/base-types";
 import { RefreshPolicy } from "./refresh-policy";
 
-class HydrationEngine {
+class PollingEngine {
     constructor(
         readonly source: DataSource,
         readonly sink: DataSink,
@@ -14,14 +17,14 @@ class HydrationEngine {
             return;
         }
 
-        const outcome = await this.source.pull(snapshot => this.sink.push(snapshot));
+        const outcome = await this.source.pull(snapshot => this.sink.accept(snapshot));
 
         this.refreshPolicy.onResult(outcome);
     }
 }
 
 export class PollingDriver implements HydrationDriver {
-    private engine: HydrationEngine;
+    private engine: PollingEngine;
     private timer?: ReturnType<typeof setInterval>;
     private state: DriverState = "never-started";
 
@@ -31,7 +34,7 @@ export class PollingDriver implements HydrationDriver {
         refreshPolicy: RefreshPolicy,
         private intervalMs: number = 100,
     ) {
-        this.engine = new HydrationEngine(source, sink, refreshPolicy);
+        this.engine = new PollingEngine(source, sink, refreshPolicy);
     }
 
     async start() {

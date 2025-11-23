@@ -1,4 +1,4 @@
-import { RefreshOutcome } from "../hydration/hydration-components";
+import { RefreshOutcome } from "../types/base-types";
 
 export interface RefreshPolicy {
     nextUpdate(): Date;
@@ -27,7 +27,6 @@ export class PollingRefreshPolicy implements RefreshPolicy {
         this.nextUpdateTime = new Date(Date.now() + this.intervalMs);
     }
 }
-
 
 export interface BackoffOptions {
     baseDelayMs: number;

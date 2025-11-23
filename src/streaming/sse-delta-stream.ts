@@ -1,6 +1,6 @@
 import { FeatureDelta, DeltaEventStream } from "./streaming-driver";
 import { EventSource } from "./event-source";
-import { FetchModeController } from "../mode-control/coordinator";
+import { FetchModeController } from "./coordinator";
 
 export interface SseDeltaEventStreamingOptions {
     url: string;

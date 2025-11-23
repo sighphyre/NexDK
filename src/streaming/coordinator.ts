@@ -1,4 +1,4 @@
-import { HydrationDriver } from "../hydration/hydration-components";
+import { HydrationDriver } from "../types/base-types";
 
 
 export type FetchMode = "polling" | "streaming";
@@ -22,7 +22,6 @@ export class FetchModeController {
         this.listener = listener;
     }
 }
-
 
 export class ModeCoordinatorDriver implements HydrationDriver {
     private currentMode: FetchMode;

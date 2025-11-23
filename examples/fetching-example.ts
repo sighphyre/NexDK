@@ -1,10 +1,13 @@
 import { Engine, FanOutDataSink, FileBackup, ApiDataSource, PollingDriver, PollingRefreshPolicy, SequentialDataSource } from "../src";
 
 async function main() {
+    const apiKey = "*:development.e0a591cf50d8bff42f852a89f1466a0cb5d2a457ac42385682640f08";
+    const url = "https://sandbox.getunleash.io/enterprise/api/client/features";
+
     const filePersistence = new FileBackup("backup.json");
     const apiDataSource = new ApiDataSource(
-        "http://localhost:4242/api/client/features",
-        "*:development.0e244a346fec7bca236182d59ffa232baa16c14c68acb2ec21b2c1d3"
+        url,
+        apiKey,
     );
 
     const startupDataSource = new SequentialDataSource(

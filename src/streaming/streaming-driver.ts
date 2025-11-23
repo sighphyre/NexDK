@@ -1,4 +1,8 @@
-import { DataSink, DataSource, DriverState, Feature, HydrationDriver, Segment, Snapshot } from "../hydration/hydration-components";
+import { Feature, Segment, ApiClientFeatures } from "../types/domain-types";
+import { DriverState } from "../types/base-types";
+import { HydrationDriver } from "../types/base-types";
+import { DataSink } from "../types/base-types";
+import { DataSource } from "../types/base-types";
 
 export class StreamingDriver implements HydrationDriver {
     private unsubscribe?: () => void;
@@ -21,11 +25,11 @@ export class StreamingDriver implements HydrationDriver {
         }
 
         if (this.state === "never-started") {
-            let lastSnapshot: Snapshot | null = null;
+            let lastSnapshot: ApiClientFeatures | null = null;
 
             const outcome = await this.initialSource.pull(async (snapshot) => {
                 lastSnapshot = snapshot;
-                await this.dataSink.push(snapshot);
+                await this.dataSink.accept(snapshot);
             });
 
             if (!lastSnapshot) {
@@ -138,7 +142,7 @@ export interface DeltaEventStream {
 }
 
 
-const applyDeltaToSnapshot = (snapshot: Snapshot, delta: DeltaEvent): Snapshot => {
+const applyDeltaToSnapshot = (snapshot: ApiClientFeatures, delta: DeltaEvent): ApiClientFeatures => {
     switch (delta.type) {
         case "feature-updated": {
             const newFeatures = snapshot.features.filter(feat => feat.name !== delta.feature.name);
@@ -182,23 +186,21 @@ const applyDeltaToSnapshot = (snapshot: Snapshot, delta: DeltaEvent): Snapshot =
 }
 
 export class DeltaReducingSink {
-    private current: Snapshot;
+    private current: ApiClientFeatures;
 
     constructor(
-        initialSnapshot: Snapshot,
+        initialSnapshot: ApiClientFeatures,
         private readonly snapshotSink: DataSink,
     ) {
         this.current = initialSnapshot;
     }
 
     async apply(delta: FeatureDelta): Promise<void> {
-        // console.log("DeltaReducingSink: applying delta", delta);
         this.current = delta.events.reduce(applyDeltaToSnapshot, this.current);
-
-        await this.snapshotSink.push(this.current);
+        await this.snapshotSink.accept(this.current);
     }
 
-    getSnapshot(): Snapshot {
+    getSnapshot(): ApiClientFeatures {
         return this.current;
     }
 }

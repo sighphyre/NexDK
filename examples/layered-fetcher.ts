@@ -1,14 +1,14 @@
 // In this example we're going to be extra paranoid about how we fetch features from upstream
 // we'll configure an exponential backoff strategy and jitter on our fetching approach
 // we'll also setup our SDK so that if it can't fetch from it's primary source more than twice
-// it'll automatically fall back to polling from a secondary source. When it falls back to that secondary
+// it'll automatically fall back to polling from a secondary source
 
-import { ApiDataSource, BackoffRefreshPolicy, DataSink, DataSource, JitterRefreshPolicy, PollingDriver, PollingRefreshPolicy, RefreshOutcome, Snapshot } from "../src";
+import { ApiClientFeatures, ApiDataSource, BackoffRefreshPolicy, DataSink, DataSource, JitterRefreshPolicy, PollingDriver, PollingRefreshPolicy, RefreshOutcome } from "../src";
 
 
 class LoggingSink implements DataSink {
-    async push(snapshot: Snapshot): Promise<void> {
-        console.log("Received snapshot:", JSON.stringify(snapshot, null, 2));
+    async accept(snapshot: ApiClientFeatures): Promise<void> {
+        console.log("Received snapshot");
     }
 }
 
@@ -17,9 +17,9 @@ class FailoverDatasource implements DataSource {
     private currentFailures: number = 0;
     constructor(private main: DataSource, private fallback: DataSource, private maxFailures: number) { }
 
-    async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
+    async pull(accept: (snapshot: ApiClientFeatures) => Promise<void>): Promise<RefreshOutcome> {
         if (!this.failedOver) {
-            const result = await this.main.pull(push)
+            const result = await this.main.pull(accept)
             if (result === "source-failure") {
                 this.currentFailures += 1;
                 if (this.currentFailures >= this.maxFailures) {
@@ -29,21 +29,24 @@ class FailoverDatasource implements DataSource {
             }
             return result;
         } else {
-            return this.fallback.pull(push);
+            return this.fallback.pull(accept);
         }
     }
 }
 
 async function main() {
 
+    const apiKey = "*:development.e0a591cf50d8bff42f852a89f1466a0cb5d2a457ac42385682640f08";
+    const url = "https://sandbox.getunleash.io/enterprise/api/client/features";
+
     const apiDataSource = new ApiDataSource(
-        "http://localhost:4242/api/client/features",
-        "*:development.0e244a346fec7bca236182d59ffa232baa16c14c68acb2ec21b2c1d3"
+        url,
+        apiKey
     );
 
     const secondaryApiDataSource = new ApiDataSource(
-        "http://localhost:4242/api/client/features",
-        "*:development.0e244a346fec7bca236182d59ffa232baa16c14c68acb2ec21b2c1d3"
+        url,
+        apiKey
     );
 
     const failoverSource = new FailoverDatasource(apiDataSource, secondaryApiDataSource, 2);

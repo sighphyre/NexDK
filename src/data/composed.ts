@@ -1,88 +1,7 @@
-import { DataSink, DataSource, RefreshOutcome, Snapshot } from "../hydration/hydration-components";
-import { writeFileSync } from 'fs';
-import { FetchModeController } from "../mode-control/coordinator";
-
-
-export class ApiDataSource implements DataSource {
-    private etag?: string;
-
-    constructor(
-        readonly url: string,
-        readonly apiKey: string,
-        private fetchController?: FetchModeController
-    ) { }
-
-    async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
-        const headers: Record<string, string> = {
-            "Authorization": this.apiKey,
-            "Accept": "application/json",
-        };
-        if (this.etag) {
-            headers["If-None-Match"] = this.etag;
-        }
-
-        const response = await fetch(this.url, { headers });
-
-        if (response.status === 200) {
-            const data = await response.json();
-            const newEtag = response.headers.get("ETag");
-            const fetchModeHint = response.headers.get('fetch-mode') as
-                | 'streaming'
-                | 'polling'
-                | null;
-
-            if (this.fetchController && fetchModeHint) {
-                this.fetchController.setServerMode(fetchModeHint);
-            }
-
-            if (newEtag) {
-                this.etag = newEtag;
-            }
-            const snapshot: Snapshot = {
-                features: data.features,
-                segments: data.segments ?? [],
-                version: data.version,
-            };
-            await push(snapshot);
-            return "success";
-        } else if (response.status === 304) {
-            return "not-modified";
-        } else if (response.status === 429) {
-            return "rate-limited";
-        } else if (response.status >= 400 && response.status < 500) {
-            return "config-failure";
-        } else {
-            return "source-failure";
-        }
-    }
-}
-
-export class FileBackup implements DataSource, DataSink {
-    constructor(private filePath: string) { }
-
-    push(snapshot: Snapshot): Promise<void> {
-        const fileContent = JSON.stringify(snapshot);
-
-        writeFileSync(this.filePath, fileContent, { encoding: 'utf-8' });
-        return Promise.resolve();
-
-    }
-
-    pull(push: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
-        try {
-            const fileContent = require('fs').readFileSync(this.filePath, { encoding: 'utf-8' });
-            const data = JSON.parse(fileContent);
-            const snapshot: Snapshot = {
-                features: data.features,
-                segments: data.segments ?? [],
-                version: data.version,
-            };
-            return push(snapshot).then(() => "success");
-        } catch (err) {
-            return Promise.resolve("source-failure");
-        }
-    }
-}
+import { ApiClientFeatures } from "../types/domain-types";
+import { RefreshOutcome } from "../types/base-types";
+import { DataSink } from "../types/base-types";
+import { DataSource } from "../types/base-types";
 
 
 // Write to all child data sinks, returning control when all are finished but not necessarily successfully
@@ -93,8 +12,8 @@ export class FanOutDataSink implements DataSink {
         this.sinks = sinks;
     }
 
-    async push(snapshot: Snapshot): Promise<void> {
-        const promises = this.sinks.map(s => s.push(snapshot));
+    async accept(snapshot: ApiClientFeatures): Promise<void> {
+        const promises = this.sinks.map(s => s.accept(snapshot));
         await Promise.allSettled(promises);
     }
 }
@@ -107,7 +26,7 @@ export class UnionDataSource implements DataSource {
         this.sources = sources;
     }
 
-    async pull(push: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
+    async pull(push: (snapshot: ApiClientFeatures) => Promise<void>): Promise<RefreshOutcome> {
         return new Promise<RefreshOutcome>((resolve, reject) => {
             let settled = false;
             let pending = this.sources.length;
@@ -148,7 +67,7 @@ export class SequentialDataSource implements DataSource {
         private readonly secondSource: DataSource,
     ) { }
 
-    async pull(outerPush: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
+    async pull(outerPush: (snapshot: ApiClientFeatures) => Promise<void>): Promise<RefreshOutcome> {
         const firstOutcome = await this.firstSource.pull(outerPush);
         const secondOutcome = await this.secondSource.pull(outerPush);
 
@@ -166,13 +85,13 @@ export class PriorityDataSource implements DataSource {
         private readonly apiSource: DataSource,
     ) { }
 
-    async pull(outerPush: (snapshot: Snapshot) => Promise<void>): Promise<RefreshOutcome> {
+    async pull(outerPush: (snapshot: ApiClientFeatures) => Promise<void>): Promise<RefreshOutcome> {
         let bootstrapOutcome: RefreshOutcome | undefined;
         let apiOutcome: RefreshOutcome | undefined;
 
         let apiApplied = false;
 
-        const bootstrapPush = async (snapshot: Snapshot) => {
+        const bootstrapPush = async (snapshot: ApiClientFeatures) => {
             if (apiApplied) {
                 return;
             }
@@ -181,7 +100,7 @@ export class PriorityDataSource implements DataSource {
 
         // This is a domain decision: the API is the authoritative source, so if it
         // returns data, we overwrite bootstrapping
-        const apiPush = async (snapshot: Snapshot) => {
+        const apiPush = async (snapshot: ApiClientFeatures) => {
             apiApplied = true;
             await outerPush(snapshot);
         };
