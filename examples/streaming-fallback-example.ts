@@ -27,7 +27,8 @@ async function main() {
     const initialDataSource = new DemoDataSource();
     const modeController = new FetchModeController("streaming");
 
-
+    // Probably swap these for a locally running instance, there seems to be a bug in the Unleash side of
+    // streaming that means that large feature sets take up to a minute to generate hydration events for
     const apiKey = "*:development.e0a591cf50d8bff42f852a89f1466a0cb5d2a457ac42385682640f08";
     const url = "https://sandbox.getunleash.io/enterprise/api/client";
 
@@ -48,7 +49,7 @@ async function main() {
 
     const sinks = new FanOutDataSink(engine, new LoggingSink);
 
-    const streamingDriver = new StreamingDriver(initialDataSource, eventStream, sinks);
+    const streamingDriver = new StreamingDriver(apiDataSource, eventStream, sinks);
     const pollingDriver = new PollingDriver(
         apiDataSource,
         sinks,
