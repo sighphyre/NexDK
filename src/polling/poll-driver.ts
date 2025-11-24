@@ -41,9 +41,9 @@ export class PollingDriver implements HydrationDriver {
 
     constructor(
         private startupSource: DataSource,
-        private source: DataSource,
+        source: DataSource,
         private sink: DataSink,
-        private refreshPolicy: RefreshPolicy,
+        refreshPolicy: RefreshPolicy,
         private intervalMs: number = 100,
     ) {
         this.engine = new PollingEngine(source, sink, refreshPolicy);
